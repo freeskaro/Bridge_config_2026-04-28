@@ -341,23 +341,42 @@ layer_config(gravel, PrevAType, AType, Pcon, Pslp) :-
 % Inspect the top two layer nodes to determine the bearing offset, create the
 % stub element if needed, then delegate layer grouping to compile_layers.
 compile_elements([[SurfaceElev, surface] | Rest], DepthFromRatio, AbutElem) :-
+    % Stub case (owner, 2026-12-04): the top layer spills and the layer below it
+    % spills too (stub in an embankment) or is retained / rock (stub behind a wall).
     ( Rest = [[_, slope], [_, slope] | _] ->
-        Offset = 3.0
+        Case = embankment
     ; Rest = [[_, slope], [_, AType2] | _], memberchk(AType2, [confined, vertical]) ->
-        Offset = 1.5
+        Case = wall
     ;
-        Offset = none
+        Case = none
     ),
-    ( Offset \= none ->
+    ( Case \= none ->
         frost_depth(Df),
         BearingElev is SurfaceElev - DepthFromRatio,
         Height      is Df / cos(atan(0.5)),
         BotElev     is BearingElev - Height,
-        InitAcc = [elem(stub_abutment, bearing_offset(Offset), BotElev, _, BearingElev, _, none)]
+        % From the bearing up to the road there is no embankment in front of the
+        % stub: a precast backwall on the girder end retains the approach fill.
+        InitAcc = [elem(stub_abutment, stub_case(Case), BotElev, _, BearingElev, _, none),
+                   elem(stub_backwall, _, BearingElev, _, SurfaceElev, _, none)],
+        cut_profile_at(Rest, BearingElev, Rest1)
     ;
-        InitAcc = []
+        InitAcc = [], Rest1 = Rest
     ),
-    compile_layers(Rest, none, InitAcc, AbutElem).
+    compile_layers(Rest1, none, InitAcc, AbutElem).
+
+% cut_profile_at(+Nodes, +Elev, -Out)
+% Drops the layer nodes above Elev (top first); the layer that contains Elev
+% then starts at Elev.
+cut_profile_at(Nodes, Elev, Out) :- cut_profile_at(Nodes, Elev, none, Out).
+cut_profile_at([[E, T] | Ns], Elev, _, Out) :-
+    T \== bottom, E > Elev + 1.0e-9, !,
+    cut_profile_at(Ns, Elev, T, Out).
+cut_profile_at([[E, T] | Ns], Elev, Prev, Out) :-
+    (   abs(E - Elev) =< 1.0e-9 -> Out = [[E, T] | Ns]
+    ;   Prev == none            -> Out = [[E, T] | Ns]
+    ;   Out = [[Elev, Prev], [E, T] | Ns]
+    ).
 
 % compile_layers(+Profile, +Open, +Acc, -Elems)
 %   Open = none | open(ElemType, TopElev)
@@ -500,7 +519,12 @@ design_elems([elem(embankment, _, BotElev, _, TopElev, _, none) | Rest], CurrX, 
 % Retaining wall: frost adjustment, scour mitigation, structural design.
 design_elems([elem(retainment, _, BotElev, _, TopElev, _, none) | Rest], CurrX, Acc, PropElem) :-
     elem_below(Acc, Below),
-    ( Rest = [elem(embankment,_,_,_,_,_,_)|_] -> Above = embankment ; Above = none ),
+    % Above: an embankment, or the approach fill behind a stub backwall (the
+    % 1.5 m of fill that was an embankment element before the backwall),
+    % designed as before with sloping backfill.
+    ( Rest = [elem(embankment,_,_,_,_,_,_)|_] -> Above = embankment
+    ; Rest = [elem(stub_abutment,_,_,_,_,_,_)|_] -> Above = embankment
+    ; Above = none ),
     % Wall type: concrete gravity only if retainment reaches surface;
     % apply the bearing X vertical load only when THIS wall actually reaches
     % the surface (TopElev == SurfaceElev) -- i.e. it is itself the bearing
@@ -589,39 +613,102 @@ design_elems([elem(retainment, _, BotElev, _, TopElev, _, none) | Rest], CurrX, 
 
 % Stub abutment: positioned at BearingX = CurrX (embankment/wall top) + bearing offset.
 % bearing_offset(Offset) in the BotX field was placed there by compile_elements.
-design_elems([elem(stub_abutment, bearing_offset(Offset), BotElev, _, TopElev, _, none) | Rest],
+% Stub abutment (owner, 2026-12-04). Its bearing line is
+%   behind an MSE wall, sheet piling or rock face: 1.5 m behind its front (stub_wall_setback/1);
+%   behind a gabion or timber crib wall: 1.5 m behind its back face (front - B - 1.5);
+%   in an embankment: at the crest of the embankment below it (CurrX).
+% There is no stub on a concrete gravity wall: the girder bears on the wall itself
+% (the full-height wall option). In an embankment the stub goes B/4 deeper, so that
+% the frost cover, at right angles to the 2H:1V slope, is met at its front corner.
+design_elems([elem(stub_abutment, stub_case(Case), BotElev, _, TopElev, _, none) | Rest],
              CurrX, Acc, PropElem) :-
-    BearingX is CurrX + Offset,
-    StubHead = elem(stub_abutment, BearingX, BotElev, BearingX, TopElev, _, concrete_gravity),
+    \+ ( member(elem(retainment, _, _, _, WTop, _, concrete_gravity), Acc),
+         abs(WTop - TopElev) =< 1.0e-9 ),
+    stub_bearing_x(Case, Acc, TopElev, CurrX, BearingX),
     elem_below(Acc, Below),
     % Stub abutments are always concrete gravity; frost already applied in BotElev.
     allowable_settlement_for_wall(concrete_gravity, AllowS),
     bearing_x_load(BLoad),
     Dbx is -10,
     ( obstacle_type(river), is_pure_spill_through(Acc) ->
-        allow_spill_through_at_river,
-        SH is TopElev - BotElev,
-        pile_fallback(none, SH, _SB, Below, BotElev, BLoad, Dbx,
-                      StubHead, concrete_gravity, RawProcessed, PilesElem),
-        RawProcessed = elem(stub_abutment, _, PBotElev, _, PTopElev, PB, PWT),
-        PBotX is BearingX + PB / 2,
-        PTopX is BearingX - PB / 2,
-        Processed = elem(stub_abutment, PBotX, PBotElev, PTopX, PTopElev, PB, PWT),
+        allow_spill_through_at_river, Pure = true
+    ;   Pure = false
+    ),
+    StubHead = elem(stub_abutment, BearingX, BotElev, BearingX, TopElev, _, concrete_gravity),
+    stub_alt(Pure, StubHead, Below, AllowS, BLoad, Dbx, Kind, Raw0, Piles0),
+    stub_frost(Case, Pure, BearingX, BotElev, TopElev, Below, AllowS, BLoad, Dbx, Kind,
+               Raw0, Piles0, RawProcessed, PilesElem),
+    RawProcessed = elem(stub_abutment, _, PBotElev, _, PTopElev, PB, PWT),
+    PBotX is BearingX + PB / 2,
+    PTopX is BearingX - PB / 2,
+    Processed = elem(stub_abutment, PBotX, PBotElev, PTopX, PTopElev, PB, PWT),
+    ( Pure == true ->
         bottom(StubBottomElev),
         rip_rap_elem(PBotX, StubBottomElev, StubRipRap),
         ScourElems = [StubRipRap]
-    ;
-        wall_design_or_piles(none, _H, _B, _W, _E,
-                             StubHead, Below, AllowS, BLoad, Dbx, RawProcessed, PilesElem),
-        RawProcessed = elem(stub_abutment, _, PBotElev, _, PTopElev, PB, PWT),
-        PBotX is BearingX + PB / 2,
-        PTopX is BearingX - PB / 2,
-        Processed = elem(stub_abutment, PBotX, PBotElev, PTopX, PTopElev, PB, PWT),
-        ScourElems = []
+    ;   ScourElems = []
     ),
     prepend_if_any(PilesElem, [Processed | Acc], AccWithPiles),
     append(ScourElems, AccWithPiles, NewAcc),
     design_elems(Rest, PBotX, NewAcc, PropElem).
+
+% Stub backwall (owner, 2026-12-04): precast, on the girder end, from the bearing
+% up to the road, its face at the stub's back face; the approach fill starts at its top.
+design_elems([elem(stub_backwall, _, BotElev, _, TopElev, _, none) | Rest],
+             _CurrX, Acc, PropElem) :-
+    once(member(elem(stub_abutment, _, _, StubTopX, _, _, _), Acc)),
+    stub_backwall_thickness(T),
+    Elem = elem(stub_backwall, StubTopX, BotElev, StubTopX, TopElev, T, none),
+    design_elems(Rest, StubTopX, [Elem | Acc], PropElem).
+
+% stub_bearing_x(+Case, +Acc, +BearingElev, +CurrX, -BearingX)
+stub_bearing_x(embankment, _, _, CurrX, CurrX).
+stub_bearing_x(wall, Acc, BearingElev, _, BearingX) :-
+    once(( member(E, Acc),
+           ( E = elem(retainment, FrontX, _, _, Top, B, WT)
+           ; E = elem(rock_face,  FrontX, _, _, Top, B, WT) ),
+           abs(Top - BearingElev) =< 1.0e-9 )),
+    stub_wall_setback(S),
+    (   memberchk(WT, [gabion_block, timber_crib])
+    ->  BearingX is FrontX - B - S       % 1.5 m behind the wall's back face (owner)
+    ;   BearingX is FrontX - S           % 1.5 m behind the wall's front
+    ).
+
+% stub_alt(+Pure, +StubHead, +Below, +AllowS, +BLoad, +Dbx, ?Kind, -Raw, -PilesElem)
+% The stub's foundation alternatives: on a footing, or on piles (Kind).
+stub_alt(true, StubHead, Below, _AllowS, BLoad, Dbx, piles, Raw, PilesElem) :-
+    StubHead = elem(_, _, BotElev, _, TopElev, _, _),
+    SH is TopElev - BotElev,
+    pile_fallback(none, SH, _SB, Below, BotElev, BLoad, Dbx,
+                  StubHead, concrete_gravity, Raw, PilesElem).
+stub_alt(false, StubHead, Below, AllowS, BLoad, Dbx, Kind, Raw, PilesElem) :-
+    wall_design_or_piles(none, _H, _B, _W, _E,
+                         StubHead, Below, AllowS, BLoad, Dbx, Raw, PilesElem),
+    ( PilesElem == none -> Kind = footing ; Kind = piles ).
+
+% stub_frost(+Case, ..., +Raw0, +Piles0, -Raw, -PilesElem)
+% In an embankment the ground in front of the stub falls B/4 over its front half:
+% the stub is designed again B/4 deeper (rounded up to the cm), on the same kind
+% of foundation, until its own B/4 is covered.
+stub_frost(embankment, Pure, BearingX, BotElev0, TopElev, Below, AllowS, BLoad, Dbx, Kind,
+           Raw0, Piles0, Raw, PilesElem) :- !,
+    Raw0 = elem(_, _, _, _, _, PB0, _),
+    stub_frost_loop(10, Pure, BearingX, BotElev0, TopElev, Below, AllowS, BLoad, Dbx, Kind,
+                    0.0, PB0, Raw0, Piles0, Raw, PilesElem).
+stub_frost(_, _, _, _, _, _, _, _, _, _, Raw, PilesElem, Raw, PilesElem).
+
+stub_frost_loop(_, _, _, _, _, _, _, _, _, _, Extra, PB, Raw, Piles, Raw, Piles) :-
+    PB / 4 =< Extra + 1.0e-9, !.
+stub_frost_loop(K, Pure, BearingX, BotElev0, TopElev, Below, AllowS, BLoad, Dbx, Kind,
+                _Extra, PB, _, _, Raw, PilesElem) :-
+    K > 0, K1 is K - 1,
+    Extra1 is ceiling(PB * 25) / 100,
+    BotElev1 is BotElev0 - Extra1,
+    StubHead1 = elem(stub_abutment, BearingX, BotElev1, BearingX, TopElev, _, concrete_gravity),
+    once(stub_alt(Pure, StubHead1, Below, AllowS, BLoad, Dbx, Kind, Raw1, Piles1)),
+    Raw1 = elem(_, _, _, _, _, PB1, _),
+    stub_frost_loop(K1, Pure, BearingX, BotElev0, TopElev, Below, AllowS, BLoad, Dbx, Kind,
+                    Extra1, PB1, Raw1, Piles1, Raw, PilesElem).
 
 
 % ============================================================

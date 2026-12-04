@@ -18,7 +18,7 @@
 % Design Parameters
 % ============================================================
 
-soil_gamma(18).             % kN/m³  — retained soil unit weight
+soil_gamma(20).             % kN/m³  — retained soil unit weight
 wall_gamma(24).             % kN/m³  — concrete unit weight
 fs_overturning_min(2.0).    % minimum FS against overturning
 fs_sliding_min(1.5).        % minimum FS against sliding
@@ -58,9 +58,8 @@ equilibrium([force(Fx, Fy, M, X, Y) | Rest], [Xo, Yo], [Rx, Ry, Mo], React) :-
 % soil_at_or_above(+BotElev, -Type, -Des)
 % Find the soil stratum whose elevation is closest at or above BotElev.
 soil_at_or_above(BotElev, Type, Des) :-
-    findall(Elev, (soil(_, _, Elev), Elev >= BotElev), Elevs),
-    min_list(Elevs, ClosestElev),
-    soil(Type, Des, ClosestElev).
+    current_soil_logs_desc(LogsDesc),
+    soil_log_type_for_elev(BotElev, LogsDesc, Type, Des).
 
 
 % depth_to_rock(+FromElev, -Hr)
