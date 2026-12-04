@@ -52,6 +52,7 @@ substructure_props(spill_through, pile_pipe_bent, 10000). % spill-through abutme
 
 wall_cost_props(concrete_gravity, volume, 2000). % incl. ~$500/m³ for reinforcing steel
 wall_cost_props(stub_abutment,    volume, 2000). % incl. ~$500/m³ for reinforcing steel
+wall_cost_props(stub_backwall,    volume, 2000). % precast; ASSUMED the stub's rate until the owner gives one
 wall_cost_props(timber_crib,      volume, 2000). % MTQ liste de prix — steel + timber
 wall_cost_props(mse_wall,         volume, 600).  % $/m³ incl. facing panels, geogrid reinforcement,
                                                   % select granular backfill; calibrated to the prior
@@ -140,6 +141,15 @@ price_element(Elem, RW, priced(Elem, Label, Cost)) :-
     H is TopElev - BotElev,
     Cost is 2 * H * B * RW * Rate,
     format(atom(Label), "stub abutment (H=~1f m, B=~1f m)", [H, B]).
+
+price_element(Elem, RW, priced(Elem, Label, Cost)) :-
+    Elem = elem(stub_backwall, _, BotElev, _, TopElev, T, _), !,
+    wall_cost_props(stub_backwall, volume, Rate),
+    stub_backwall_overhang(Over),
+    H is TopElev - BotElev,
+    Len is RW + 2 * Over,
+    Cost is 2 * H * T * Len * Rate,
+    format(atom(Label), "stub backwall (precast, H=~1f m, t=~2f m, L=~1f m)", [H, T, Len]).
 
 price_element(Elem, RW, priced(Elem, Label, Cost)) :-
     Elem = elem(embankment, _, BotElev, _, TopElev, _, _), !,

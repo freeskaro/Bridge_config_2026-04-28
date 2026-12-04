@@ -19,6 +19,11 @@ elem_type(slope,    embankment).   % was misspelled "embankement"
 elem_type(confined, retainment).
 elem_type(vertical, rock_face).
 
+% Stub abutment and its backwall (owner, 2026-12-04)
+stub_wall_setback(1.5).          % m, front of a wall to the stub's bearing line
+stub_backwall_thickness(0.45).   % m, precast backwall on the girder end
+stub_backwall_overhang(1.5).     % m, beyond each edge of the roadway
+
 
 % ============================================================
 % Friction Angles  (degrees)

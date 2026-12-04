@@ -82,6 +82,9 @@ allowable_settlement_for_wall(sheet_piling,     50).
 % Absence of a fact means use full base width B.
 wall_back_offset(mse_wall,     1.5).
 wall_back_offset(sheet_piling, 1.5).
+% What sits above a concrete gravity wall (on a footing or on piles) starts this far
+% behind the wall's back face (owner, 2026-12-04).
+back_face_setback(concrete_gravity, 1.5).
 
 % Pile foundation fallback is permitted only for the listed wall types.
 wall_pile_fallback(concrete_gravity).

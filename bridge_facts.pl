@@ -69,7 +69,7 @@ girder_unit_weight(next_beams,     23.4).
 %   steel area  = 3 x web_thickness x depth   (web + top flange + bottom flange)
 %   slab strip  = slab_thickness x tributary width (girder_props' width/1)
 steel_web_thickness(0.016).   % m (16 mm)
-steel_density(79).            % kN/m3
+steel_density(77.0).          % kN/m3 (7850 kg/m3, as the steel price uses)
 slab_thickness(0.2).          % m (200 mm)
 concrete_density(24).         % kN/m3 (reinforced concrete)
 

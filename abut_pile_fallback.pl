@@ -61,7 +61,9 @@ wall_design_or_piles(Above, H, B, W, E,
         % Footing candidate.
         design_wall(Above, Below, TopElev, BotElev, H, BearingLoad, Dbx,
                     B, E, AllowS),
-        ( wall_back_offset(WallType, X2off) -> X2 is BotX - X2off ; X2 is BotX - B ),
+        ( wall_back_offset(WallType, X2off) -> X2 is BotX - X2off
+        ; back_face_setback(WallType, S)   -> X2 is BotX - B - S
+        ; X2 is BotX - B ),
         Processed = elem(Elem, BotX, BotElev, X2, TopElev, B, WallType),
         PilesElem = none
 
@@ -127,7 +129,7 @@ pile_fallback(Above, H, B, Below, BotElev, BearingLoad, Dbx,
                        Rows, X1, X2, X3, N1, N2, N3, P1, P2, P3, Hi, Nt)
     ->  format("  Pile solution found: ~w rows, Nt=~w, P1=~1f kN, P2=~1f kN, P3=~1f kN, Hi=~1f kN~n",
                [Rows, Nt, P1, P2, P3, Hi]),
-        X2new is BotX - 1.5,
+        ( back_face_setback(WallType, S) -> X2new is BotX - B - S ; X2new is BotX - B ),
         Processed = elem(Elem, BotX, BotElev, X2new, TopElev, B, WallType),
         ( Rows =:= 1 -> RowCounts = [N1],       Spacings = [X1]
         ; Rows =:= 2 -> RowCounts = [N1, N2],   Spacings = [X1, X2]
