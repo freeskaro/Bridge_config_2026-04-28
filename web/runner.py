@@ -57,6 +57,23 @@ SECONDARY_OPTIONS = {
     'not_required': 'not required',
 }
 
+# jurisdiction/1 in site_facts.pl. One listed in its requires_secondary_scour/1 does
+# not accept rip rap alone, so "not required" is refused with it.
+JURISDICTION_OPTIONS = {
+    'not_given': 'not given',
+    'mtmd': "Quebec's Ministry of Transportation (MTMD)",
+    'other': 'another authority',
+}
+REQUIRES_SECONDARY = {'mtmd'}
+
+# ice_load/1 in site_facts.pl
+ICE_OPTIONS = {
+    'not_given': 'not given',
+    'low': 'low',
+    'moderate': 'moderate',
+    'high': 'high',
+}
+
 MAX_LAYERS = 8
 ELEV_LO, ELEV_HI = -500.0, 9000.0
 SUBPROCESS_TIMEOUT = 40  # hard backstop (SIGKILL); the Prolog script's own internal
@@ -91,6 +108,17 @@ def parse_and_validate(form):
     secondary = form.get('secondary_scour_protection', 'not_decided')
     if secondary not in SECONDARY_OPTIONS:
         raise ValidationError('Secondary scour protection: unsupported choice.')
+    jurisdiction = form.get('jurisdiction', 'not_given')
+    if jurisdiction not in JURISDICTION_OPTIONS:
+        raise ValidationError('Road authority: unsupported choice.')
+    if secondary == 'not_required' and jurisdiction in REQUIRES_SECONDARY:
+        raise ValidationError(
+            f'{JURISDICTION_OPTIONS[jurisdiction]} requires a secondary scour protection: '
+            'change the road authority or the choice "not required".'
+        )
+    ice_load = form.get('ice_load', 'not_given')
+    if ice_load not in ICE_OPTIONS:
+        raise ValidationError('Ice load: unsupported choice.')
 
     if not (bottom_elev < approach_elev):
         raise ValidationError(
@@ -142,6 +170,8 @@ def parse_and_validate(form):
         'roadway_width': roadway_width,
         'frost_depth': frost_depth,
         'secondary_scour_protection': secondary,
+        'jurisdiction': jurisdiction,
+        'ice_load': ice_load,
         'layers': layers,
     }
 
@@ -153,7 +183,7 @@ def _fmt(x):
 _OVERRIDDEN_PREDICATES = [
     'soil_log1', 'bottom', 'hydraulic_opening', 'design_high_water_level',
     'approach_elevation', 'roadway_width', 'frost_depth',
-    'secondary_scour_protection',
+    'secondary_scour_protection', 'jurisdiction', 'ice_load',
 ]
 # Matches a full fact clause line for the predicate, including any trailing
 # same-line comment (site_facts.pl documents several of these facts with a
@@ -186,6 +216,8 @@ def build_site_facts(base_site_facts_text, data):
     lines.append(f"roadway_width({_fmt(data['roadway_width'])}).")
     lines.append(f"frost_depth({_fmt(data['frost_depth'])}).")
     lines.append(f"secondary_scour_protection({data['secondary_scour_protection']}).")
+    lines.append(f"jurisdiction({data['jurisdiction']}).")
+    lines.append(f"ice_load({data['ice_load']}).")
     lines.append('% --- end generated facts ---\n')
 
     return '\n'.join(lines) + '\n' + text

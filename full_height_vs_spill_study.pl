@@ -227,6 +227,7 @@ type_label(gabion_block, 'Gabion').
 type_label(mse_wall, 'MSE').
 type_label(concrete_gravity, 'Concrete gravity').
 type_label(sheet_piling, 'Sheet piling').
+type_label(block_wall,   'Block wall').
 type_label(timber_crib, 'Timber crib').
 
 soil_label(loose, 'Loose').

@@ -175,10 +175,11 @@ Looking at the top two profile nodes (immediately below the road surface):
 | `mse_wall` | Only when the wall does **not** reach the true road surface | Volume |
 | `gabion_block` | Only when the wall does **not** reach the true road surface | Volume |
 | `sheet_piling` | Only when the wall does **not** reach the true road surface (never listed in `wall_type_at_surface/1`) | Area |
+| `block_wall` (precast concrete blocks) | Only when the wall does **not** reach the true road surface; placed and founded as a gabion wall is (assumed: where one may stand was not said) | Volume |
 
 `wall_type_at_surface/1` (only `concrete_gravity`, `timber_crib`) governs which
 types are tried when a retainment element's top elevation equals the true surface
-elevation; otherwise all five types in `retaining_wall_type/1` are tried, in that
+elevation; otherwise all six types in `retaining_wall_type/1` are tried, in that
 declared order. When a wall **does** reach the surface, it also carries the girder
 bearing reaction (`bearing_x_load`) and a `bearing_x` marker element is added for
 bridge-length purposes.
@@ -199,7 +200,7 @@ instead — see below). Extends the wall base below its nominal `BotElev`:
 | Wall type | Frost depth |
 |---|---|
 | `concrete_gravity` | site `frost_depth` fact (default 2 m) |
-| `mse_wall`, `timber_crib`, `gabion_block`, `sheet_piling` | fixed 0.4 m |
+| `mse_wall`, `timber_crib`, `gabion_block`, `block_wall`, `sheet_piling` | fixed 0.4 m |
 
 **Rock refusal cap:** the theoretical frost-penetration depth above is passed
 through `capped_penetration_depth/3`, which prevents the base from being driven
@@ -220,21 +221,23 @@ sheet pile does.
 
 ## Scour Protection (river crossings only)
 
-Only active when `obstacle_type(river)` and the wall's base sits **at or below**
-the site bottom (riverbed) elevation. Two rules apply first, then the mitigation
-choice:
+**Every abutment at a river has rip rap**, one `rip_rap` element. A wall at the
+river and a stub on a pure spill-through slope bring their own; any other abutment
+(a wall above a slope that reaches the river, an abutment on rock) gets it at its
+toe, X = 0 (`add_rip_rap/2`). Rock does not scour, but the embankment behind and
+beside the abutment, and the approaches, still need it.
 
-1. **Not a river** → no scour protection needed. **Wall base above the riverbed** →
-   none for the wall itself, but if the embankment below it slopes down to the river
-   (the lowest element, rock face aside, is an embankment), one `rip_rap` element is
-   added at the toe of that slope, as for a pure spill-through abutment: every
-   abutment at a river has rip rap, unless it stands on rock.
+Beyond the rip rap, a choice is made only when `obstacle_type(river)` and the wall's
+base sits **at or below** the site bottom (riverbed) elevation. Two rules apply
+first, then the mitigation choice:
+
+1. **Not a river**, or **wall base above the riverbed** → nothing for the wall itself.
 2. **Riverbed founds directly on rock** (`soil_class_at_elev(bottom, rock)`) →
-   also no scour protection needed for *any* wall type — rock is inherently
-   scour-resistant, nothing erodible to protect. This is also what makes
-   `mse_wall`/`gabion_block`/`timber_crib` viable at zero rock depth below the
-   riverbed — they'd otherwise be blocked outright by an unachievable sheet-pile
-   embedment requirement (see below) despite not actually needing protection.
+   nothing for *any* wall type — rock is inherently scour-resistant, nothing
+   erodible to protect. This is also what makes `mse_wall`/`timber_crib` viable at
+   zero rock depth below the riverbed — they'd otherwise be blocked outright by an
+   unachievable sheet-pile embedment requirement (see below) despite not actually
+   needing protection.
 3. Otherwise, the search tries every mitigation method permitted for that wall
    type via `wall_scour_mitigation(WallType, Method)` as separate candidate
    branches:
@@ -245,15 +248,18 @@ choice:
 | `mse_wall` | `sheet_pile` only |
 | `timber_crib` | `sheet_pile` only |
 | `gabion_block` | `sheet_pile`, `extend` |
+| `block_wall` | `sheet_pile`, `extend` |
 
 - **`extend`**: the wall base is driven down to `scour_depth` (default 1.5 m)
   below the riverbed, capped by the same rock-refusal rule as frost protection
   (nominal 0.5 m key-in if rock is encountered). Adds one `rip_rap` element.
-- **`sheet_pile`**: a `sheet_piling` element is added at the wall toe, penetrating
-  `sheet_pile_depth` (default 4.0 m) below the riverbed. The wall's own base stays
-  at frost depth (unaffected). Adds a `sheet_piling` element **and** a `rip_rap`
-  element. Uses `sheet_pile_penetration_depth/3` — see below, this **fails
-  outright** (no candidate) if rock blocks the full depth.
+- **`sheet_pile`**: a `sheet_piling` element is added at the wall toe, from
+  `sheet_pile_top` (1.5 m) above the riverbed down to `sheet_pile_depth` below it:
+  2 m (`sheet_pile_below_scour`) below the scour depth, so 3.5 m with the default
+  scour depth. The wall's own base stays at frost depth (unaffected). Adds a
+  `sheet_piling` element **and** a `rip_rap` element. Uses
+  `sheet_pile_penetration_depth/3` — see below, this **fails outright** (no
+  candidate) if rock blocks the full depth.
 
 `rip_rap` element extent = `rip_rap_extent` (default 5.0 m) from the wall face,
 regardless of mitigation method.
@@ -269,31 +275,39 @@ rip rap, and whether that counts. The first that holds:
 | `not_needed(no_river)` | `obstacle_type` is not `river` |
 | `not_needed(bed_of_rock)` | the riverbed is rock and no embankment slopes down to it |
 | `not_needed(base_in_rock)` | the wall at the river has its base in rock |
-| `protected_by(Method)` | a method listed as `approved` |
-| `open_question(Method)` | only a method listed as `open` |
-| `none` | rip rap alone, or with something that is not listed |
+| `protected_by(Method)` | a method that counts under the site's ice load |
+| `depends_on_ice(Method)` | only a method that counts under some ice loads, and the site's is not given |
+| `none` | rip rap alone, or with something that does not count |
 
 The wall at the river is the lowest element, rock face aside, where that is a
 `retainment`. The methods are `sheet_piling` (a sheet pile wall at the river, or a
-`sheet_piling` element), that wall's own type, and `base_below_scour` (a gravity
-wall's base at least `scour_depth` below the riverbed). What counts is data,
-`secondary_scour_method(Method, Status)` in `site_facts.pl`:
+`sheet_piling` element, that reaches at least `sheet_pile_top` above the riverbed
+and `sheet_pile_depth` below it), that wall's own type, and `concrete_below_scour`
+(a `concrete_gravity` wall at the river, its base at least `scour_depth` below the
+riverbed). What counts is data, `secondary_scour_method(Method, Where)` in
+`site_facts.pl`:
 
-| Method | Status |
+| Method | Where |
 |---|---|
-| `sheet_piling` | `approved` |
-| `block_wall` (precast concrete blocks; not a wall type here yet) | `approved` |
-| `gabion_block` | `open`: ice jams may damage a gabion wall too |
-| `base_below_scour` | not listed, so it does not count |
+| `sheet_piling` | `approved` (under any ice) |
+| `block_wall` | `approved` |
+| `concrete_below_scour` | `approved` |
+| `gabion_block` | `ice([low, moderate])`: as FHWA HEC-23 (2009), Table 2.1, rates gabions |
 
-Whether one is asked for is set per site, `secondary_scour_protection/1`:
+The ice load is the site's, `ice_load/1`: `low`, `moderate`, `high` or `not_given`
+(the engineer's judgment).
+
+Whether one is asked for (`secondary_scour_need/1`) is set per site. It is
+`required` where the road authority, `jurisdiction/1`, is listed in
+`requires_secondary_scour/1` (`mtmd`, Quebec's Ministry of Transportation), else what
+`secondary_scour_protection/1` says:
 
 - `not_decided` (default) and `not_required` change no configuration and no price.
   With `not_decided`, each printed solution says what it has.
 - `required`: an embankment that slopes down to the river gets a `sheet_piling`
-  element at its toe (X = 0, `sheet_pile_depth` below the riverbed), if sheet piles
-  can be driven there. An abutment whose check is still `none` is left out. The
-  solutions that rest on an open question are reported after all others.
+  element at its toe (X = 0, as high and as deep as at a wall), if sheet piles can be
+  driven there. An abutment whose check is still `none` is left out. The solutions
+  that depend on an ice load that is not given are reported after all others.
 
 ---
 
@@ -308,7 +322,7 @@ pile can't be rock-socketed the way a drilled/driven bearing pile can).
 ```
 H       = TopElev − BottomElev                     (retained/exposed height)
 Ratio   = d_h_ratio(Support, SoilClass)             (table below)
-Theoretical = Ratio × H × embedment_fos_factor      (FOS = 1.2)
+Theoretical = Ratio × H × embedment_fos_factor      (FOS = 1.2; at a river at least sheet_pile_depth)
 Dpenet  = sheet_pile_penetration_depth(BottomElev, Theoretical)
 ```
 `Support` = `wall_support_type(sheet_piling, cantilever)` — only cantilever
@@ -436,7 +450,7 @@ Is  = influence_factor(Hr / B')                      (table below)
 S   = Qa × B' × Is / Es × 1000                       [mm]
 ```
 Allowable settlement (`allowable_settlement_for_wall`): **25 mm** for
-`concrete_gravity`; **50 mm** for `mse_wall`, `timber_crib`, `gabion_block`,
+`concrete_gravity`; **50 mm** for `mse_wall`, `timber_crib`, `gabion_block`, `block_wall`,
 `sheet_piling` (sheet piling's value is unused since it never reaches this check).
 
 **Influence factor table** (H/B → I_s, linear interpolation, fails outside range):
@@ -702,7 +716,7 @@ which already sum both abutments' piles into one total. Every line item is a
 | Concrete gravity **retainment** wall, `B ≤ 2.5 m` | `2 × H × B × RW × $2,000/m³` |
 | Concrete gravity **retainment** wall, `B > 2.5 m` | `2 × (1.5B + (H−1.5)×1.5) × RW × Rate` (T-section: footing 1.5×B + stem (H−1.5)×1.5) |
 | **Stub abutment** (always `concrete_gravity`) | `2 × H × B × RW × Rate` — **always rectangular**, regardless of `B`; the T-section discount only applies to `retainment`-type elements, never to the stub |
-| `mse_wall` / `gabion_block` / `timber_crib` **retainment** | `2 × H × B × RW × Rate` (all priced by **volume** — see rates below) |
+| `mse_wall` / `gabion_block` / `timber_crib` / `block_wall` **retainment** | `2 × H × B × RW × Rate` (all priced by **volume** — see rates below) |
 | `sheet_piling` | `2 × H × RW × $1,100/m²` (area) |
 | `rip_rap` | `2 × Extent × RW × $150/m²` (area) |
 | Embankment | `2 × 30 × RW × H` (flat rate, treated as $/m² of the RW×H cross-section) |
@@ -718,6 +732,7 @@ which already sum both abutments' piles into one total. Every line item is a
 | `timber_crib` | volume | $2,000/m³ |
 | `mse_wall` | volume | $600/m³ (incl. facing panels, geogrid, select backfill) |
 | `gabion_block` | volume | $450/m³ (incl. basket + stone fill) |
+| `block_wall` | volume | $600/m³ of wall (precast concrete blocks) |
 | `sheet_piling` | area | $1,100/m² (supply + drive) |
 | `rip_rap` | area | $150/m² (supply + place) |
 

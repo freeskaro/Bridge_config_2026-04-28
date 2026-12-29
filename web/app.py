@@ -10,18 +10,25 @@ absolute "/solve" would resolve against the site root and miss the
 """
 from flask import Flask, render_template, request
 
-from runner import (SOIL_OPTIONS, SECONDARY_OPTIONS, MAX_LAYERS, ValidationError,
-                    parse_and_validate, run_solver)
+from runner import (SOIL_OPTIONS, SECONDARY_OPTIONS, JURISDICTION_OPTIONS, ICE_OPTIONS,
+                    MAX_LAYERS, ValidationError, parse_and_validate, run_solver)
 
 app = Flask(__name__)
+
+# what the form's choices are made from
+CHOICES = {
+    'soil_options': SOIL_OPTIONS,
+    'secondary_options': SECONDARY_OPTIONS,
+    'jurisdiction_options': JURISDICTION_OPTIONS,
+    'ice_options': ICE_OPTIONS,
+    'max_layers': MAX_LAYERS,
+}
 
 
 @app.route('/', methods=['GET'])
 def index():
     return render_template(
-        'form.html', soil_options=SOIL_OPTIONS, secondary_options=SECONDARY_OPTIONS,
-        max_layers=MAX_LAYERS,
-        error=None, form=None, prefill_layers=[],
+        'form.html', **CHOICES, error=None, form=None, prefill_layers=[],
     )
 
 
@@ -37,9 +44,7 @@ def solve():
         ))
         return render_template(
             'form.html',
-            soil_options=SOIL_OPTIONS,
-            secondary_options=SECONDARY_OPTIONS,
-            max_layers=MAX_LAYERS,
+            **CHOICES,
             error=str(e),
             form=request.form,
             prefill_layers=prefill_layers,

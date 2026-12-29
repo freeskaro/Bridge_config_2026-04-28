@@ -61,6 +61,7 @@ wall_cost_props(gabion_block,     volume, 450).  % $/m³ incl. basket + stone fi
                                                   % $1300/m² face-area estimate at a typical B=3.75m (B/H=0.75)
                                                   % footing for a 5m wall -- the model's own design gives that
                                                   % B/H ratio at H=5m, same calibration approach as mse_wall above
+wall_cost_props(block_wall,       volume, 600).  % $/m³ of wall, precast concrete blocks (owner, 2026-12-29)
 wall_cost_props(sheet_piling,     area,    1100). % $/m² face area (supply + drive)
 wall_cost_props(rip_rap,          area,    150). % $/m² plan area (supply + place)
 

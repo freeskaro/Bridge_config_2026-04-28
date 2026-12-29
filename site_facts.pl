@@ -59,6 +59,7 @@ retaining_wall_type(mse_wall).
 retaining_wall_type(timber_crib).
 retaining_wall_type(gabion_block).
 retaining_wall_type(sheet_piling).
+retaining_wall_type(block_wall).      % precast concrete blocks (see "Block walls" below)
 
 % Wall types permitted when retainment reaches surface (integral abutment)
 wall_type_at_surface(concrete_gravity).
@@ -70,6 +71,7 @@ frost_depth_for_wall(mse_wall,         0.4).
 frost_depth_for_wall(timber_crib,      0.4).
 frost_depth_for_wall(gabion_block,     0.4).
 frost_depth_for_wall(sheet_piling,     0.4).
+frost_depth_for_wall(block_wall,       0.4).
 
 % Allowable settlement per wall type (mm)
 allowable_settlement_for_wall(concrete_gravity, 25).
@@ -77,6 +79,7 @@ allowable_settlement_for_wall(mse_wall,         50).
 allowable_settlement_for_wall(timber_crib,      50).
 allowable_settlement_for_wall(gabion_block,     50).
 allowable_settlement_for_wall(sheet_piling,     50).
+allowable_settlement_for_wall(block_wall,       50).
 
 % Fixed back-face offset (m) — walls where the back face is not equal to base width B.
 % Absence of a fact means use full base width B.
@@ -85,6 +88,18 @@ wall_back_offset(sheet_piling, 1.5).
 % What sits above a concrete gravity wall (on a footing or on piles) starts this far
 % behind the wall's back face (owner, 2026-12-04).
 back_face_setback(concrete_gravity, 1.5).
+
+% Walls behind which a stub's bearing line is set back from the wall's back face, not
+% from its front (owner, 2026-12-04, for gabion and timber crib walls).
+stub_behind_back_face(gabion_block).
+stub_behind_back_face(timber_crib).
+stub_behind_back_face(block_wall).
+
+% Block walls (owner, 2026-12-29: $600 per m3, and one counts as a second scour
+% protection). Where one may stand was not said, so it is ASSUMED to be placed and
+% founded as a gabion wall is: it retains the earth and does not carry the bridge, it
+% stands on a footing and never on piles, with the same frost depth, settlement and
+% scour methods, and a stub goes 1.5 m behind its back face.
 
 % Pile foundation fallback is permitted only for the listed wall types.
 wall_pile_fallback(concrete_gravity).
@@ -162,13 +177,16 @@ wall_is_scour_protection(sheet_piling).
 
 % Scour mitigation methods permitted per wall type at river crossings.
 % extend:     wall base is driven to scour depth below riverbed.
-% sheet_pile: sheet piling added at wall toe; wall base stays at frost depth.
+% sheet_pile: sheet piling added at wall toe (sheet_pile_depth/1, sheet_pile_top/1
+%             below); wall base stays at frost depth.
 wall_scour_mitigation(concrete_gravity, extend).
 wall_scour_mitigation(concrete_gravity, sheet_pile).
 wall_scour_mitigation(mse_wall,         sheet_pile).
 wall_scour_mitigation(timber_crib,      sheet_pile).
 wall_scour_mitigation(gabion_block,     sheet_pile).
 wall_scour_mitigation(gabion_block,     extend).
+wall_scour_mitigation(block_wall,       sheet_pile).
+wall_scour_mitigation(block_wall,       extend).
 
 % ============================================================
 % Pile Design Parameters
@@ -208,9 +226,16 @@ n3_range([4,6,8,10,12]).    % candidate pile counts for row 3
 
 obstacle_type(river).           % river / road / railway
 scour_depth(1.5).               % scour depth below riverbed (m)
-sheet_pile_depth(4.0).          % sheet pile penetration below riverbed (m)
 rip_rap_extent(5.0).            % rip rap extent from wall face (m)
 allow_spill_through_at_river.   % permit spill-through at river crossings
+
+% Scour sheet piling, at the toe of a wall or of a slope, goes from 1.5 m above the
+% riverbed down to 2 m below the scour depth (owner, 2026-12-29). A sheet pile wall at
+% a river goes at least as deep, so that it is its own scour protection.
+sheet_pile_top(1.5).                % top above riverbed (m)
+sheet_pile_below_scour(2.0).        % toe below the scour depth (m)
+sheet_pile_depth(D) :-              % penetration below riverbed (m)
+    scour_depth(SD), sheet_pile_below_scour(X), D is SD + X.
 
 % Secondary scour protection (owner, 2026-12-29)
 %
@@ -222,13 +247,26 @@ allow_spill_through_at_river.   % permit spill-through at river crossings
 %   not_required
 %   not_decided   nothing is changed or left out, but each solution says what it
 %                 has besides its rip rap
+% A jurisdiction listed in requires_secondary_scour/1 requires one whatever this says.
 secondary_scour_protection(not_decided).
 
-% secondary_scour_method(Method, Status)
-% What counts as a second protection. Method is sheet_piling (a sheet pile wall, or
-% sheet piling at the toe of a wall or a slope), the type of the wall that stands at
-% the river, or base_below_scour (a wall's base taken below the scour depth: not
-% listed, so it does not count).
-secondary_scour_method(sheet_piling, approved).
-secondary_scour_method(block_wall,   approved).  % precast concrete blocks: not a wall type here yet
-secondary_scour_method(gabion_block, open).      % open question: ice jams may damage a gabion wall too
+% jurisdiction(J): the road authority: mtmd, other or not_given
+jurisdiction(not_given).
+
+% requires_secondary_scour(Jurisdiction): one that does not accept rip rap alone
+requires_secondary_scour(mtmd).     % Quebec's Ministry of Transportation (MTMD)
+
+% ice_load(L): moving ice at the crossing: low, moderate, high or not_given
+% (the engineer's judgment)
+ice_load(not_given).
+
+% secondary_scour_method(Method, Where)
+% What counts as a second protection: Where is approved (under any ice), or
+% ice(IceLoads), the ice loads under which it counts. Method is sheet_piling (a sheet
+% pile wall, or sheet piling at the toe of a wall or a slope), the type of the wall
+% that stands at the river, or concrete_below_scour (a concrete gravity wall at the
+% river with its base at or below the scour depth).
+secondary_scour_method(sheet_piling,         approved).
+secondary_scour_method(block_wall,           approved).
+secondary_scour_method(concrete_below_scour, approved).
+secondary_scour_method(gabion_block,         ice([low, moderate])).  % as FHWA HEC-23 (2009), Table 2.1, rates gabions
