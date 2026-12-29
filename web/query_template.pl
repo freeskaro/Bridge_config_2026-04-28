@@ -37,15 +37,24 @@ handle_outcome(failed) :-
 handle_outcome(ok(Solutions)) :-
     length(Solutions, NSol),
     ( NSol =:= 0
-    -> format("~nNo valid configurations were found for this site. Try widening the hydraulic opening, adjusting elevations, or revising the soil profile.~n")
+    -> format("~nNo valid configurations were found for this site. Try widening the hydraulic opening, adjusting elevations, or revising the soil profile.~n"),
+       secondary_hint
     ;  report(Solutions)
+    ).
+
+secondary_hint :-
+    ( secondary_scour_protection(required)
+    -> sheet_pile_depth(D),
+       format("A secondary scour protection is required here, so configurations without one were left out. Sheet piling can only be driven where there are ~1f m of soil below the river bed.~n", [D])
+    ;  true
     ).
 
 report(Solutions) :-
     findall(Cost-Sol,
             (member(Sol, Solutions), catch(price_solution(Sol, _, Cost), _, fail)),
             Pairs),
-    keysort(Pairs, Sorted),
+    keysort(Pairs, Sorted0),
+    open_questions_last(Sorted0, Sorted),
     ( Sorted == []
     -> format("~n>>> ~w solution(s) were found but none could be priced (internal error in price_solution).~n", [Solutions])
     ;  report_sorted(Sorted)

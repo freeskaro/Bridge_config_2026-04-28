@@ -109,7 +109,8 @@ solve_one(solution(N, PropElem, BridgeLength, GirderType, SpanLengths, Piers)) :
     iter_depth(LayerList, BottomElev, none, [[BottomElev, bottom]],
                Profile, _, _),
     compile_elements(Profile, DepthFromRatio, AbutElem),
-    design_elements(AbutElem, PropElem),
+    design_elements(AbutElem, PropElem0),
+    add_secondary_protection(PropElem0, PropElem),
     % --- bridge length from designed geometry ---
     bridge_length(PropElem, BridgeLength),
     % --- superstructure (voided_precast tried first) ---
@@ -154,3 +155,45 @@ scour_label(PropElem, Label) :-
         Label = ''
     ).
 
+% secondary_label(+PropElem, -Label)
+% What the abutment has against scour besides its rip rap, in words; '' where there
+% is nothing to say (no river, or the site says that none is required).
+secondary_label(PropElem, Label) :-
+    secondary_scour_protection(Need),
+    secondary_check(PropElem, Check),
+    (   secondary_need_text(Need, NeedText), secondary_check_text(Check, CheckText)
+    ->  format(atom(Label), "secondary scour protection (~w): ~w", [NeedText, CheckText])
+    ;   Label = ''
+    ).
+
+secondary_need_text(required,    'required').
+secondary_need_text(not_decided, 'not decided whether one is required').
+
+secondary_check_text(not_needed(bed_of_rock),  'not needed, the riverbed is rock').
+secondary_check_text(not_needed(base_in_rock), 'not needed, the wall is founded in rock').
+secondary_check_text(protected_by(Method), Text) :-
+    secondary_method_text(Method, Text).
+secondary_check_text(open_question(Method), Text) :-
+    secondary_method_text(Method, MethodText),
+    format(atom(Text), "~w, but whether that counts is an open question", [MethodText]).
+secondary_check_text(none, 'none that counts').
+
+secondary_method_text(sheet_piling,     'sheet piling') :- !.
+secondary_method_text(block_wall,       'block wall') :- !.
+secondary_method_text(gabion_block,     'gabion wall') :- !.
+secondary_method_text(base_below_scour, 'wall base below the scour depth') :- !.
+secondary_method_text(Method, Method).
+
+% open_questions_last(+Pairs0, -Pairs)
+% Cost-Solution pairs, cheapest first. Where a second protection is required, the
+% solutions that rest on an open question go after the others, so that the solutions
+% reported rest on one only where no other is left.
+open_questions_last(Pairs, Pairs) :-
+    \+ secondary_scour_protection(required), !.
+open_questions_last(Pairs0, Pairs) :-
+    partition(rests_on_open_question, Pairs0, Open, Others),
+    append(Others, Open, Pairs).
+
+rests_on_open_question(_-solution(_, PropElem, _, _, _, _)) :-
+    secondary_check(PropElem, Check),
+    Check = open_question(_).

@@ -490,12 +490,91 @@ slope_rip_rap(Acc, RiverbedElev, [RipRapElem]) :-
 slope_rip_rap(_, _, []).
 
 % embankment_at_river(+Elems)
-% True when the lowest element of the abutment, natural rock aside, is an
-% embankment. Elems is in top-to-bottom order (Acc, or a finished PropElem).
+% True when what meets the river is an embankment.
 embankment_at_river(Elems) :-
-    findall(Type, ( member(elem(Type, _, _, _, _, _, _), Elems),
-                    memberchk(Type, [embankment, retainment]) ), Types),
-    last(Types, embankment).
+    element_at_river(Elems, elem(embankment, _, _, _, _, _, _)).
+
+% element_at_river(+Elems, -Elem)
+% The lowest element of the abutment, natural rock aside. Elems is in
+% top-to-bottom order (Acc, or a finished PropElem).
+element_at_river(Elems, Elem) :-
+    findall(E, ( member(E, Elems), E = elem(Type, _, _, _, _, _, _),
+                 memberchk(Type, [embankment, retainment, stub_abutment]) ), Es),
+    last(Es, Elem).
+
+% ============================================================
+% Secondary Scour Protection (owner, 2026-12-29)
+%
+% What an abutment has against scour besides its rip rap, and whether that
+% counts (site_facts: secondary_scour_method/2). Whether one is required is
+% said with the site (site_facts: secondary_scour_protection/1).
+% ============================================================
+
+% secondary_protection(+PropElem, -Method)
+secondary_protection(PropElem, sheet_piling) :-
+    memberchk(elem(sheet_piling, _, _, _, _, _, _), PropElem).
+secondary_protection(PropElem, WallType) :-
+    element_at_river(PropElem, elem(retainment, _, _, _, _, _, WallType)).
+secondary_protection(PropElem, base_below_scour) :-
+    element_at_river(PropElem, elem(retainment, _, BotElev, _, _, _, WallType)),
+    \+ wall_support_type(WallType, _),
+    bottom(BottomElev),
+    scour_depth(SD),
+    BottomElev - BotElev >= SD - 1.0e-9.
+
+% stands_on_rock(+PropElem, -Why)
+% Rock does not scour: the riverbed is rock and no embankment slopes down to it,
+% or the wall at the river has its base in rock.
+stands_on_rock(PropElem, bed_of_rock) :-
+    bottom(BottomElev),
+    soil_class_at_elev(BottomElev, rock),
+    \+ embankment_at_river(PropElem).
+stands_on_rock(PropElem, base_in_rock) :-
+    element_at_river(PropElem, elem(retainment, _, BotElev, _, _, _, _)),
+    soil_class_at_elev(BotElev, rock).
+
+% secondary_check(+PropElem, -Check)
+%   not_needed(Why)        no river, or the abutment stands on rock
+%   protected_by(Method)   a method that counts
+%   open_question(Method)  only a method of which it is an open question
+%   none                   rip rap alone, or with something that does not count
+% Call it with Check unbound, then compare.
+secondary_check(_, not_needed(no_river)) :-
+    \+ obstacle_type(river), !.
+secondary_check(PropElem, not_needed(Why)) :-
+    stands_on_rock(PropElem, Why), !.
+secondary_check(PropElem, protected_by(Method)) :-
+    secondary_protection(PropElem, Method),
+    secondary_scour_method(Method, approved), !.
+secondary_check(PropElem, open_question(Method)) :-
+    secondary_protection(PropElem, Method),
+    secondary_scour_method(Method, open), !.
+secondary_check(_, none).
+
+% add_secondary_protection(+PropElem0, -PropElem)
+% Where the site requires a second protection: sheet piling at the toe of a slope
+% that reaches the river; fails for an abutment that would still have none, so that
+% it is left out. A wall at the river needs no such step: scour_mitigation/7 offers
+% it sheet piling anyway.
+add_secondary_protection(PropElem, PropElem) :-
+    \+ secondary_scour_protection(required), !.
+add_secondary_protection(PropElem0, PropElem) :-
+    (   toe_sheet_piling(PropElem0, SheetElem)
+    ->  PropElem = [SheetElem | PropElem0]
+    ;   PropElem = PropElem0
+    ),
+    secondary_check(PropElem, Check),
+    Check \== none.
+
+% toe_sheet_piling(+PropElem, -SheetElem)
+% Fails where sheet piles cannot be driven (rock: sheet_pile_elem/3).
+toe_sheet_piling(PropElem, SheetElem) :-
+    obstacle_type(river),
+    \+ memberchk(elem(sheet_piling, _, _, _, _, _, _), PropElem),
+    bottom(BottomElev),
+    element_at_river(PropElem, elem(embankment, _, BotElev, _, _, _, _)),
+    BotElev =< BottomElev + 1.0e-9,
+    sheet_pile_elem(0, BottomElev, SheetElem).
 
 % ============================================================
 % Element Geometry Design
