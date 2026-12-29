@@ -183,16 +183,18 @@ check_pile_config(B, Pcf, Mcf, Vcf,
     % --- pile counts + inclined counts ---
     pile_numbers(Rows, N1, N2, N3, Ni1, Ni2, Mcf),
 
+    % --- transverse fit (across the roadway width Z). It depends only on
+    % the pile counts and the diameter, so it is checked before any
+    % longitudinal X1/X2/X3 row positions are tried. Row 2 never has more
+    % piles than row 1 (pile_numbers), so it fits wherever row 1 does. ---
+    dia(Dia),
+    transverse_fits(N1, Dia),
+    ( Rows >= 3 -> transverse_fits(N3, Dia) ; true ),
+
     % --- geometry ---
     pile_spacing(B, Rows, X1, X2raw, X3raw, Dia),
     (X2raw = none -> X2 = 0.0 ; X2 = X2raw),
     (X3raw = none -> X3 = 0.0 ; X3 = X3raw),
-
-    % --- transverse fit (across the roadway width Z; independent of the
-    % longitudinal X1/X2/X3 row positions checked above) ---
-    transverse_fits(N1, Dia),
-    ( Rows >= 2 -> transverse_fits(N2, Dia) ; true ),
-    ( Rows >= 3 -> transverse_fits(N3, Dia) ; true ),
 
     % --- centroid & moment arms ---
     pile_centroid(B, X1, X2, X3, N1, N2, N3, Xc, R1, R2, R3, SumR2),
@@ -262,17 +264,15 @@ row_spacing_group_multiplier(3, X1, X2, X3, Dia, Mult) :-
 
 
 % ============================================================
-% Pile Spacing  (now takes B as first arg)
+% Pile Spacing  (takes B as first arg; Dia is given)
 % ============================================================
 
 % 1 row: single row at mid-width
-pile_spacing(B, 1, X1, none, none, Dia) :-
-    dia(Dia),
+pile_spacing(B, 1, X1, none, none, _) :-
     X1 is B / 2.
 
 % 2 rows
 pile_spacing(B, 2, X1, X2, none, Dia) :-
-    dia(Dia),
     x1min(Xmin),
     Bmin is 2*Xmin+3*Dia,
     B >= Bmin,
@@ -282,7 +282,6 @@ pile_spacing(B, 2, X1, X2, none, Dia) :-
 
 % 3 rows
 pile_spacing(B, 3, X1, X2, X3, Dia) :-
-    dia(Dia),
     candidate_dx(Dia, Dx),
     candidate_x1(X1),
     X2 is X1 + Dx,
@@ -308,6 +307,9 @@ transverse_fits(N, Dia) :-
 % Pile Numbers + Inclined Counts
 % ============================================================
 
+% With 2 or 3 rows, a count too wide for the roadway with every catalogue
+% diameter is left out before the counts of the rows are combined.
+
 pile_numbers(1, N1, 0,  0,  Ni1, 0, Mc) :-
     pile_mc_threshold(Thresh),
     abs(Mc) < Thresh,
@@ -315,14 +317,19 @@ pile_numbers(1, N1, 0,  0,  Ni1, 0, Mc) :-
     Ni1 is N1 // 2.
 
 pile_numbers(2, N1, N2, 0,  N1,  0, _) :-
-    n1_range(NN1), member(N1, NN1),
+    n1_range(NN1), include(row_fits, NN1, Fit1), member(N1, Fit1),
     n2_range(NN2), member(N2, NN2),
     N1 >= N2.
 
 pile_numbers(3, N1, N2, N3, N1, N2, _) :-
-    n1_range(NN1), member(N1, NN1),
+    n1_range(NN1), include(row_fits, NN1, Fit1),
+    n3_range(NN3), include(row_fits, NN3, Fit3),
+    member(N1, Fit1),
     n2_range(NN2), member(N2, NN2), N1 >= N2,
-    n3_range(NN3), member(N3, NN3).
+    member(N3, Fit3).
+
+% row_fits(+N): N piles fit across the roadway width with some catalogue diameter.
+row_fits(N) :- dia(Dia), transverse_fits(N, Dia), !.
 
 
 % ============================================================
