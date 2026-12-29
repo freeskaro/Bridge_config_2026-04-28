@@ -119,12 +119,32 @@
                  value="{{ form.frost_depth if form else 2 }}">
         </div>
         <div class="field">
+          <label for="jurisdiction">Road authority
+            <span class="hint">MTMD does not accept rip rap alone: a secondary scour protection is then required.</span>
+          </label>
+          <select name="jurisdiction" id="jurisdiction">
+            {% for value, text in jurisdiction_options.items() %}
+            <option value="{{ value }}"{% if form and form.jurisdiction == value %} selected{% endif %}>{{ text }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="field">
           <label for="secondary_scour_protection">Secondary scour protection
             <span class="hint">Every abutment at the river gets rip rap. Some jurisdictions do not accept rip rap alone, since a moving ice jam can lift it.</span>
           </label>
           <select name="secondary_scour_protection" id="secondary_scour_protection">
             {% for value, text in secondary_options.items() %}
             <option value="{{ value }}"{% if form and form.secondary_scour_protection == value %} selected{% endif %}>{{ text }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="field">
+          <label for="ice_load">Moving ice at the crossing (ice load)
+            <span class="hint">The engineer's judgment. A gabion wall counts as a secondary scour protection only where it is low or moderate.</span>
+          </label>
+          <select name="ice_load" id="ice_load">
+            {% for value, text in ice_options.items() %}
+            <option value="{{ value }}"{% if form and form.ice_load == value %} selected{% endif %}>{{ text }}</option>
             {% endfor %}
           </select>
         </div>

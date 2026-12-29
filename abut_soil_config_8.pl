@@ -170,13 +170,16 @@ sheet_pile_penetration_depth(FromElev, TheoreticalDepth, TheoreticalDepth) :-
 % the theoretical embedment zone, or if already founded on rock -- sheet
 % piling simply isn't a valid wall type at that location; the caller backs
 % off to try a different wall type from retaining_wall_type/1.
+% At a river it goes at least as deep as scour sheet piling (sheet_pile_depth/1).
 wall_embedment_depth(WallType, BottomElev, TopElev, Dpenet) :-
     wall_support_type(WallType, Support),
     H is TopElev - BottomElev,
     soil_class_at_elev(BottomElev, Class),
     d_h_ratio(Support, Class, Ratio),
     embedment_fos_factor(FOS),
-    Theoretical is Ratio * H * FOS,
+    Dratio is Ratio * H * FOS,
+    ( obstacle_type(river) -> sheet_pile_depth(Dmin) ; Dmin = 0 ),
+    Theoretical is max(Dratio, Dmin),
     sheet_pile_penetration_depth(BottomElev, Theoretical, Dpenet).
 
 % retract_all_facts
@@ -423,9 +426,12 @@ is_pure_spill_through(Acc) :-
 % sheet_pile (mse_wall, gabion_block, timber_crib -- see
 % wall_scour_mitigation/2) simply have no valid design at this location,
 % and the caller backs off to a wall type that supports "extend" instead.
+% Its top stands above the riverbed by sheet_pile_top/1.
 sheet_pile_elem(BotX, RiverbedElev,
-                elem(sheet_piling, BotX, BotElev, BotX, RiverbedElev, 0, none)) :-
+                elem(sheet_piling, BotX, BotElev, BotX, TopElev, 0, none)) :-
     sheet_pile_depth(D),
+    sheet_pile_top(Up),
+    TopElev is RiverbedElev + Up,
     sheet_pile_penetration_depth(RiverbedElev, D, ActualD),
     BotElev is RiverbedElev - ActualD.
 
@@ -440,16 +446,17 @@ rip_rap_elem(RefX, RiverbedElev,
 % For river crossings where the wall base is at or below the riverbed:
 %   Choice 1: extend wall to scour depth below riverbed + rip rap.
 %   Choice 2: sheet piling to sheet_pile_depth below riverbed + rip rap.
-% Otherwise (not a river, or wall is above riverbed): no-op. The rip rap of a
-% slope that reaches the river below such a wall is slope_rip_rap/3's.
+% Otherwise (not a river, wall above the riverbed, or a riverbed of rock): the wall
+% itself needs nothing. An abutment that ends up without rip rap gets it from
+% add_rip_rap/2.
 
 scour_mitigation(_, BotElev, BottomElev, _, AdjBotElev, AdjBotElev, []) :-
     ( \+ obstacle_type(river) ; BotElev > BottomElev ), !.
 
 % Rock forming the riverbed itself is inherently scour-resistant -- there's
-% no erodible material above it to wash away, so no supplemental scour
-% protection (rip rap, sheet piling, or extending the wall base) is needed
-% for ANY wall type when the riverbed founds directly on rock. This is what
+% no erodible material above it to wash away, so neither sheet piling nor
+% extending the wall base is needed for ANY wall type when the riverbed founds
+% directly on rock (its rip rap, for the embankment: add_rip_rap/2). This is what
 % makes wall types whose only method is sheet_pile (mse_wall, gabion_block,
 % timber_crib) viable at rockD=0 -- they'd otherwise be blocked by an
 % unachievable sheet-pile embedment (sheet_pile_penetration_depth/3)
@@ -476,18 +483,19 @@ scour_mitigation(WallType, _, BottomElev, AdjBotX, AdjBotElev, AdjBotElev, [Shee
     sheet_pile_elem(AdjBotX, BottomElev, SheetElem),
     rip_rap_elem(AdjBotX, BottomElev, RipRapElem).
 
-% slope_rip_rap(+Acc, +RiverbedElev, -RipRapElems)
+% add_rip_rap(+PropElem0, -PropElem)
 %
-% Rip rap in all cases (owner, 2026-12-29). A wall that stands above the
-% riverbed brings none itself. If the embankment below it slopes down to the
-% river, that slope gets the rip rap at its toe (X = 0), as it does below a
-% stub (is_pure_spill_through/1). A wall at the river has its own already.
-slope_rip_rap(Acc, RiverbedElev, [RipRapElem]) :-
+% Rip rap in all cases (owner, 2026-12-29). A wall at the river and a stub on a
+% slope bring their own. Any other abutment at a river gets it here, at its toe
+% (X = 0): a wall above a slope that reaches the river, and an abutment on rock.
+% Rock needs no protection from scour, but the embankment behind and beside the
+% abutment, and the approaches, do.
+add_rip_rap(PropElem0, [RipRapElem | PropElem0]) :-
     obstacle_type(river),
-    embankment_at_river(Acc),
-    \+ member(elem(rip_rap, _, _, _, _, _, _), Acc), !,
-    rip_rap_elem(0, RiverbedElev, RipRapElem).
-slope_rip_rap(_, _, []).
+    \+ memberchk(elem(rip_rap, _, _, _, _, _, _), PropElem0), !,
+    bottom(BottomElev),
+    rip_rap_elem(0, BottomElev, RipRapElem).
+add_rip_rap(PropElem, PropElem).
 
 % embankment_at_river(+Elems)
 % True when what meets the river is an embankment.
@@ -495,8 +503,8 @@ embankment_at_river(Elems) :-
     element_at_river(Elems, elem(embankment, _, _, _, _, _, _)).
 
 % element_at_river(+Elems, -Elem)
-% The lowest element of the abutment, natural rock aside. Elems is in
-% top-to-bottom order (Acc, or a finished PropElem).
+% The lowest element of the abutment, natural rock aside. Elems is a finished
+% PropElem (top-to-bottom order).
 element_at_river(Elems, Elem) :-
     findall(E, ( member(E, Elems), E = elem(Type, _, _, _, _, _, _),
                  memberchk(Type, [embankment, retainment, stub_abutment]) ), Es),
@@ -507,20 +515,52 @@ element_at_river(Elems, Elem) :-
 %
 % What an abutment has against scour besides its rip rap, and whether that
 % counts (site_facts: secondary_scour_method/2). Whether one is required is
-% said with the site (site_facts: secondary_scour_protection/1).
+% said with the site (site_facts: secondary_scour_protection/1, jurisdiction/1).
 % ============================================================
 
+% secondary_scour_need(-Need)   required, not_required or not_decided
+secondary_scour_need(required) :-
+    jurisdiction(J), requires_secondary_scour(J), !.
+secondary_scour_need(Need) :-
+    secondary_scour_protection(Need).
+
 % secondary_protection(+PropElem, -Method)
+% Sheet piling, at a toe or as the wall at the river, only where it goes as far up
+% and down as scour sheet piling must.
 secondary_protection(PropElem, sheet_piling) :-
-    memberchk(elem(sheet_piling, _, _, _, _, _, _), PropElem).
+    member(elem(sheet_piling, _, BotElev, _, TopElev, _, _), PropElem),
+    covers_scour(BotElev, TopElev).
+secondary_protection(PropElem, sheet_piling) :-
+    element_at_river(PropElem, elem(retainment, _, BotElev, _, TopElev, _, sheet_piling)),
+    covers_scour(BotElev, TopElev).
 secondary_protection(PropElem, WallType) :-
-    element_at_river(PropElem, elem(retainment, _, _, _, _, _, WallType)).
-secondary_protection(PropElem, base_below_scour) :-
-    element_at_river(PropElem, elem(retainment, _, BotElev, _, _, _, WallType)),
-    \+ wall_support_type(WallType, _),
+    element_at_river(PropElem, elem(retainment, _, _, _, _, _, WallType)),
+    WallType \== sheet_piling.
+secondary_protection(PropElem, concrete_below_scour) :-
+    element_at_river(PropElem, elem(retainment, _, BotElev, _, _, _, concrete_gravity)),
     bottom(BottomElev),
     scour_depth(SD),
     BottomElev - BotElev >= SD - 1.0e-9.
+
+% covers_scour(+BotElev, +TopElev)
+covers_scour(BotElev, TopElev) :-
+    bottom(BottomElev),
+    sheet_pile_depth(D),
+    sheet_pile_top(Up),
+    BotElev =< BottomElev - D + 1.0e-9,
+    TopElev >= BottomElev + Up - 1.0e-9.
+
+% method_counts(+Method)          under the site's ice load
+method_counts(Method) :- secondary_scour_method(Method, approved), !.
+method_counts(Method) :-
+    secondary_scour_method(Method, ice(Loads)),
+    ice_load(Load),
+    memberchk(Load, Loads), !.
+
+% method_waits_for_ice(+Method)   the ice load decides, and it is not given
+method_waits_for_ice(Method) :-
+    secondary_scour_method(Method, ice(_)),
+    ice_load(not_given), !.
 
 % stands_on_rock(+PropElem, -Why)
 % Rock does not scour: the riverbed is rock and no embankment slopes down to it,
@@ -534,10 +574,11 @@ stands_on_rock(PropElem, base_in_rock) :-
     soil_class_at_elev(BotElev, rock).
 
 % secondary_check(+PropElem, -Check)
-%   not_needed(Why)        no river, or the abutment stands on rock
-%   protected_by(Method)   a method that counts
-%   open_question(Method)  only a method of which it is an open question
-%   none                   rip rap alone, or with something that does not count
+%   not_needed(Why)         no river, or the abutment stands on rock
+%   protected_by(Method)    a method that counts
+%   depends_on_ice(Method)  only a method that counts under some ice loads, and the
+%                           site's is not given
+%   none                    rip rap alone, or with something that does not count
 % Call it with Check unbound, then compare.
 secondary_check(_, not_needed(no_river)) :-
     \+ obstacle_type(river), !.
@@ -545,10 +586,10 @@ secondary_check(PropElem, not_needed(Why)) :-
     stands_on_rock(PropElem, Why), !.
 secondary_check(PropElem, protected_by(Method)) :-
     secondary_protection(PropElem, Method),
-    secondary_scour_method(Method, approved), !.
-secondary_check(PropElem, open_question(Method)) :-
+    method_counts(Method), !.
+secondary_check(PropElem, depends_on_ice(Method)) :-
     secondary_protection(PropElem, Method),
-    secondary_scour_method(Method, open), !.
+    method_waits_for_ice(Method), !.
 secondary_check(_, none).
 
 % add_secondary_protection(+PropElem0, -PropElem)
@@ -557,7 +598,7 @@ secondary_check(_, none).
 % it is left out. A wall at the river needs no such step: scour_mitigation/7 offers
 % it sheet piling anyway.
 add_secondary_protection(PropElem, PropElem) :-
-    \+ secondary_scour_protection(required), !.
+    secondary_scour_need(Need), Need \== required, !.
 add_secondary_protection(PropElem0, PropElem) :-
     (   toe_sheet_piling(PropElem0, SheetElem)
     ->  PropElem = [SheetElem | PropElem0]
@@ -596,7 +637,8 @@ prepend_if_any(none, List, List) :- !.
 prepend_if_any(Elem, List, [Elem|List]).
 
 design_elements(AbutElem, PropElem) :-
-    design_elems(AbutElem, 0, [], PropElem).
+    design_elems(AbutElem, 0, [], PropElem0),
+    add_rip_rap(PropElem0, PropElem).
 
 % design_elems(+Remaining, +CurrX, +Acc, -PropElem)
 %   CurrX: current river-face X (0 at bottom centre, increasingly negative outward).
@@ -687,9 +729,7 @@ design_elems([elem(retainment, _, BotElev, _, TopElev, _, none) | Rest], CurrX, 
         ),
         % Apply scour mitigation for river crossings at or below riverbed.
         % Backtracks over permitted choices per wall type (wall_scour_mitigation/2).
-        scour_mitigation(WallType, BotElev, BottomElev, AdjBotX, AdjBotElev, DesignBotElev, WallScour),
-        slope_rip_rap(Acc, BottomElev, SlopeRipRap),
-        append(WallScour, SlopeRipRap, ScourElems),
+        scour_mitigation(WallType, BotElev, BottomElev, AdjBotX, AdjBotElev, DesignBotElev, ScourElems),
         AdjHead = elem(retainment, AdjBotX, DesignBotElev, _, TopElev, _, WallType),
         %start wall design
         allowable_settlement_for_wall(WallType, AllowS),                %for type get allowable deflection TODO move to def page
@@ -718,7 +758,7 @@ design_elems([elem(retainment, _, BotElev, _, TopElev, _, none) | Rest], CurrX, 
 % bearing_offset(Offset) in the BotX field was placed there by compile_elements.
 % Stub abutment (owner, 2026-12-04). Its bearing line is
 %   behind an MSE wall, sheet piling or rock face: 1.5 m behind its front (stub_wall_setback/1);
-%   behind a gabion or timber crib wall: 1.5 m behind its back face (front - B - 1.5);
+%   behind a gabion, timber crib or block wall: 1.5 m behind its back face (front - B - 1.5);
 %   in an embankment: at the crest of the embankment below it (CurrX).
 % There is no stub on a concrete gravity wall: the girder bears on the wall itself
 % (the full-height wall option). In an embankment the stub goes B/4 deeper, so that
@@ -772,7 +812,7 @@ stub_bearing_x(wall, Acc, BearingElev, _, BearingX) :-
            ; E = elem(rock_face,  FrontX, _, _, Top, B, WT) ),
            abs(Top - BearingElev) =< 1.0e-9 )),
     stub_wall_setback(S),
-    (   memberchk(WT, [gabion_block, timber_crib])
+    (   stub_behind_back_face(WT)
     ->  BearingX is FrontX - B - S       % 1.5 m behind the wall's back face (owner)
     ;   BearingX is FrontX - S           % 1.5 m behind the wall's front
     ).

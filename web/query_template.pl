@@ -43,7 +43,7 @@ handle_outcome(ok(Solutions)) :-
     ).
 
 secondary_hint :-
-    ( secondary_scour_protection(required)
+    ( secondary_scour_need(required)
     -> sheet_pile_depth(D),
        format("A secondary scour protection is required here, so configurations without one were left out. Sheet piling can only be driven where there are ~1f m of soil below the river bed.~n", [D])
     ;  true
@@ -54,7 +54,7 @@ report(Solutions) :-
             (member(Sol, Solutions), catch(price_solution(Sol, _, Cost), _, fail)),
             Pairs),
     keysort(Pairs, Sorted0),
-    open_questions_last(Sorted0, Sorted),
+    ice_questions_last(Sorted0, Sorted),
     ( Sorted == []
     -> format("~n>>> ~w solution(s) were found but none could be priced (internal error in price_solution).~n", [Solutions])
     ;  report_sorted(Sorted)

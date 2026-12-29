@@ -2,7 +2,7 @@
 
 A SWI-Prolog model that enumerates and prices every structurally valid
 abutment/bridge configuration for a given site — embankment vs. retaining wall
-(concrete gravity, MSE, timber crib, gabion, sheet piling), spill-through vs.
+(concrete gravity, MSE, timber crib, gabion, block, sheet piling), spill-through vs.
 pile foundation, scour protection, girder type and span layout, interior piers —
 and reports them sorted by cost, so the cheapest design (overall or within a
 category) can be identified quickly for a given soil profile and site geometry.

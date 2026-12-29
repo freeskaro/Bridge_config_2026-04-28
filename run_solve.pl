@@ -22,7 +22,7 @@ run :-
     format("~n>>> Total solutions found: ~w~n~n", [NSol]),
     findall(Cost-Sol, (member(Sol,Solutions), catch(price_solution(Sol,_,Cost),_,fail)), Pairs),
     keysort(Pairs, Sorted0),
-    open_questions_last(Sorted0, Sorted),
+    ice_questions_last(Sorted0, Sorted),
     format("~n============ ALL SOLUTIONS (sorted by cost) ============~n"),
     forall(member(C-S, Sorted),
         ( S = solution(N,P,BL,GT,SL,_),

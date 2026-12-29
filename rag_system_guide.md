@@ -38,7 +38,7 @@ elem(Type, BotX, BotElev, TopX, TopElev, B, WallType)
 | `TopX` | X at top (back face, for walls) |
 | `TopElev` | Elevation at top (m) |
 | `B` | Base width (m) for walls/stub; extent (m) for `rip_rap`; 0 for `sheet_piling`/`rock_face`/`bearing_x` |
-| `WallType` | `concrete_gravity`, `mse_wall`, `timber_crib`, `gabion_block`, `sheet_piling`, or `none` |
+| `WallType` | `concrete_gravity`, `mse_wall`, `timber_crib`, `gabion_block`, `sheet_piling`, `block_wall`, or `none` |
 
 **Pile element** uses the slots differently:
 ```prolog
@@ -102,6 +102,7 @@ solve_one(Sol), for one branch of the search:
           - embankment: 2H:1V slope geometry (no choice)
           - retaining wall: wall type, footing-vs-pile, scour mitigation  -- CHOICE POINTS
           - stub abutment: footing-vs-pile (or pile-only if pure spill-through at a river) -- CHOICE POINTS
+        then rip rap, at a river, for an abutment that has none yet (no choice)
         then, only if the site requires a secondary scour protection: sheet piling at the
         toe of a slope that reaches the river; an abutment without one is dropped (no choice)
     8.  compute final bridge length from the designed geometry
@@ -133,12 +134,12 @@ of branching:
 
 3. **Retaining wall type**, once per `retainment` element in the (now fixed)
    geometry: either the 2 types in `wall_type_at_surface` (if this wall reaches
-   the true road surface) or the 5 types in `retaining_wall_type` (otherwise).
+   the true road surface) or the 6 types in `retaining_wall_type` (otherwise).
    Each wall type that produces *any* valid design (footing or pile, see next
    point) becomes a separate candidate solution.
 
 4. **Footing vs. pile foundation**, once per gravity-type wall (`concrete_gravity`,
-   `mse_wall`, `timber_crib`, `gabion_block` — not `sheet_piling`, which has its
+   `mse_wall`, `timber_crib`, `gabion_block`, `block_wall` — not `sheet_piling`, which has its
    own non-footing design) and once for the stub abutment:
    - The **footing** design (base-width search) is attempted; if it finds *any*
      passing width, that is offered as one candidate — the search does not
@@ -248,17 +249,16 @@ B      = 2 × Height
    or `bottom` if nothing yet).
 2. Determine whether this wall's `TopElev` equals the true `SurfaceElev` — if so,
    it carries `bearing_x_load` and is restricted to `wall_type_at_surface` types;
-   otherwise `BearingLoad = 0` and all 5 `retaining_wall_type` types are tried.
+   otherwise `BearingLoad = 0` and all 6 `retaining_wall_type` types are tried.
 3. For each candidate `WallType`:
    - **If `sheet_piling`**: compute embedment depth via the D/H-ratio method
-     (reference doc). If it fails (rock blocks it), no candidate for this type.
-     If it succeeds, optionally add a `rip_rap` element (sheet piling is its own
-     scour protection at a river crossing) — no footing/pile design at all.
+     (reference doc), at a river at least as deep as scour sheet piling. If it
+     fails (rock blocks it), no candidate for this type. If it succeeds, optionally
+     add a `rip_rap` element (sheet piling is its own scour protection at a river
+     crossing) — no footing/pile design at all.
    - **Else (gravity wall)**: apply frost-depth adjustment (with rock-refusal
      capping), then scour mitigation if applicable (choice point #5, at a river
-     crossing with base at/below riverbed and not on rock); a wall above the
-     riverbed on an embankment that slopes down to the river gets one `rip_rap`
-     element at the toe of that slope instead (no choice point); then run
+     crossing with base at/below riverbed and not on rock); then run
      footing-vs-pile design (choice point #4) using `BearingLoad`, `Above`,
      `Below`, and this wall type's allowable settlement.
 4. Whichever candidate(s) succeed, each becomes a separate `Processed` element
@@ -279,12 +279,15 @@ B      = 2 × Height
 - Either way, once `B` (or the pile cap width) is known:
   `BotX = BearingX + B/2`, `TopX = BearingX − B/2`.
 
+**Rip rap** (`add_rip_rap/2`, on the finished abutment): at a river, if no element is
+a `rip_rap` yet, add `elem(rip_rap, 0, BottomElev, 0, BottomElev, rip_rap_extent, none)`.
+
 **Secondary scour protection** (`add_secondary_protection/2`, on the finished
-abutment): nothing to do unless `secondary_scour_protection(required)`. Then, if the
+abutment): nothing to do unless `secondary_scour_need(required)`. Then, if the
 lowest element, rock face aside, is an embankment that starts at the riverbed, there
 is no `sheet_piling` element yet and sheet piles can be driven there, add
-`elem(sheet_piling, 0, BottomElev − sheet_pile_depth, 0, BottomElev, 0, none)`. If
-`secondary_check/2` (reference doc) is still `none`, this branch yields no solution.
+`elem(sheet_piling, 0, BottomElev − sheet_pile_depth, 0, BottomElev + sheet_pile_top, 0, none)`.
+If `secondary_check/2` (reference doc) is still `none`, this branch yields no solution.
 
 ### 8. Bridge Length
 ```
@@ -328,6 +331,7 @@ abutment_style(PropElem) =
 scour_label(PropElem) =
     'scour: sheet piling + rip rap'     if a sheet_piling element is present
     'scour: rip rap on embankment'      if a rip_rap element is present and the lowest element, rock face aside, is an embankment
+    'scour: founded on rock + rip rap'  if a rip_rap element is present and the abutment stands on rock
     'scour: extended wall + rip rap'    if a rip_rap element AND a retainment element are present
     ''                                   otherwise
 
@@ -385,9 +389,11 @@ Edit **`site_facts.pl`**:
 7. **Also update `deck_width/1` in `Live_load.pl`** to match `roadway_width` —
    these are separate facts, not synced automatically (see reference doc note).
 8. Adjust `pile_pmax/1`, `pile_hlat/1` for the chosen pile product.
-9. Set `obstacle_type/1` (`river`/other) and, if `river`, check `scour_depth/1`,
-   `sheet_pile_depth/1`, `rip_rap_extent/1`, and set `secondary_scour_protection/1`
-   (`required`/`not_required`/`not_decided`) for the jurisdiction and the river.
+9. Set `obstacle_type/1` (`river`/other) and, if `river`, check `scour_depth/1` and
+   `rip_rap_extent/1` (how far scour sheet piling goes follows from the scour depth),
+   and set `jurisdiction/1` (the road authority), `ice_load/1`
+   (`low`/`moderate`/`high`/`not_given`) and `secondary_scour_protection/1`
+   (`required`/`not_required`/`not_decided`).
 10. If the retained-soil unit weight needs to change from 18 kN/m³, **edit
     `soil_gamma/1` in `abut_tree_gravity.pl`**, not `site_facts.pl` — the copy in
     `site_facts.pl` is never actually used (module-shadowing; see reference doc).
