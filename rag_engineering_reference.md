@@ -224,7 +224,11 @@ Only active when `obstacle_type(river)` and the wall's base sits **at or below**
 the site bottom (riverbed) elevation. Two rules apply first, then the mitigation
 choice:
 
-1. **Not a river, or wall base is above the riverbed** → no scour protection needed.
+1. **Not a river** → no scour protection needed. **Wall base above the riverbed** →
+   none for the wall itself, but if the embankment below it slopes down to the river
+   (the lowest element, rock face aside, is an embankment), one `rip_rap` element is
+   added at the toe of that slope, as for a pure spill-through abutment: every
+   abutment at a river has rip rap, unless it stands on rock.
 2. **Riverbed founds directly on rock** (`soil_class_at_elev(bottom, rock)`) →
    also no scour protection needed for *any* wall type — rock is inherently
    scour-resistant, nothing erodible to protect. This is also what makes

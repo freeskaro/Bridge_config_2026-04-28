@@ -254,7 +254,9 @@ B      = 2 × Height
      scour protection at a river crossing) — no footing/pile design at all.
    - **Else (gravity wall)**: apply frost-depth adjustment (with rock-refusal
      capping), then scour mitigation if applicable (choice point #5, at a river
-     crossing with base at/below riverbed and not on rock), then run
+     crossing with base at/below riverbed and not on rock); a wall above the
+     riverbed on an embankment that slopes down to the river gets one `rip_rap`
+     element at the toe of that slope instead (no choice point); then run
      footing-vs-pile design (choice point #4) using `BearingLoad`, `Above`,
      `Below`, and this wall type's allowable settlement.
 4. Whichever candidate(s) succeed, each becomes a separate `Processed` element
@@ -316,8 +318,8 @@ abutment_style(PropElem) =
 
 scour_label(PropElem) =
     'scour: sheet piling + rip rap'     if a sheet_piling element is present
+    'scour: rip rap on embankment'      if a rip_rap element is present and the lowest element, rock face aside, is an embankment
     'scour: extended wall + rip rap'    if a rip_rap element AND a retainment element are present
-    'scour: rip rap on embankment'      if a rip_rap element is present, no retainment element
     ''                                   otherwise
 
 pile_foundation_used(PropElem) = PropElem contains a `piles` element

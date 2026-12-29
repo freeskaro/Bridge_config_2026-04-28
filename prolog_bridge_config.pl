@@ -143,6 +143,9 @@ scour_label(PropElem, Label) :-
     ( member(elem(sheet_piling, _, _, _, _, _, _), PropElem) ->
         Label = 'scour: sheet piling + rip rap'
     ; member(elem(rip_rap, _, _, _, _, _, _), PropElem),
+      embankment_at_river(PropElem) ->
+        Label = 'scour: rip rap on embankment'
+    ; member(elem(rip_rap, _, _, _, _, _, _), PropElem),
       member(elem(retainment, _, _, _, _, _, _), PropElem) ->
         Label = 'scour: extended wall + rip rap'
     ; member(elem(rip_rap, _, _, _, _, _, _), PropElem) ->

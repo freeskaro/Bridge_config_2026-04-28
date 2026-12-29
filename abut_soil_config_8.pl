@@ -440,7 +440,8 @@ rip_rap_elem(RefX, RiverbedElev,
 % For river crossings where the wall base is at or below the riverbed:
 %   Choice 1: extend wall to scour depth below riverbed + rip rap.
 %   Choice 2: sheet piling to sheet_pile_depth below riverbed + rip rap.
-% Otherwise (not a river, or wall is above riverbed): no-op.
+% Otherwise (not a river, or wall is above riverbed): no-op. The rip rap of a
+% slope that reaches the river below such a wall is slope_rip_rap/3's.
 
 scour_mitigation(_, BotElev, BottomElev, _, AdjBotElev, AdjBotElev, []) :-
     ( \+ obstacle_type(river) ; BotElev > BottomElev ), !.
@@ -474,6 +475,27 @@ scour_mitigation(WallType, _, BottomElev, AdjBotX, AdjBotElev, AdjBotElev, [Shee
     wall_scour_mitigation(WallType, sheet_pile),
     sheet_pile_elem(AdjBotX, BottomElev, SheetElem),
     rip_rap_elem(AdjBotX, BottomElev, RipRapElem).
+
+% slope_rip_rap(+Acc, +RiverbedElev, -RipRapElems)
+%
+% Rip rap in all cases (owner, 2026-12-29). A wall that stands above the
+% riverbed brings none itself. If the embankment below it slopes down to the
+% river, that slope gets the rip rap at its toe (X = 0), as it does below a
+% stub (is_pure_spill_through/1). A wall at the river has its own already.
+slope_rip_rap(Acc, RiverbedElev, [RipRapElem]) :-
+    obstacle_type(river),
+    embankment_at_river(Acc),
+    \+ member(elem(rip_rap, _, _, _, _, _, _), Acc), !,
+    rip_rap_elem(0, RiverbedElev, RipRapElem).
+slope_rip_rap(_, _, []).
+
+% embankment_at_river(+Elems)
+% True when the lowest element of the abutment, natural rock aside, is an
+% embankment. Elems is in top-to-bottom order (Acc, or a finished PropElem).
+embankment_at_river(Elems) :-
+    findall(Type, ( member(elem(Type, _, _, _, _, _, _), Elems),
+                    memberchk(Type, [embankment, retainment]) ), Types),
+    last(Types, embankment).
 
 % ============================================================
 % Element Geometry Design
@@ -586,7 +608,9 @@ design_elems([elem(retainment, _, BotElev, _, TopElev, _, none) | Rest], CurrX, 
         ),
         % Apply scour mitigation for river crossings at or below riverbed.
         % Backtracks over permitted choices per wall type (wall_scour_mitigation/2).
-        scour_mitigation(WallType, BotElev, BottomElev, AdjBotX, AdjBotElev, DesignBotElev, ScourElems),
+        scour_mitigation(WallType, BotElev, BottomElev, AdjBotX, AdjBotElev, DesignBotElev, WallScour),
+        slope_rip_rap(Acc, BottomElev, SlopeRipRap),
+        append(WallScour, SlopeRipRap, ScourElems),
         AdjHead = elem(retainment, AdjBotX, DesignBotElev, _, TopElev, _, WallType),
         %start wall design
         allowable_settlement_for_wall(WallType, AllowS),                %for type get allowable deflection TODO move to def page
