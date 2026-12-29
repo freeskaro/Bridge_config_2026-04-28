@@ -118,6 +118,16 @@
           <input type="number" step="any" min="0" name="frost_depth" id="frost_depth" required
                  value="{{ form.frost_depth if form else 2 }}">
         </div>
+        <div class="field">
+          <label for="secondary_scour_protection">Secondary scour protection
+            <span class="hint">Every abutment at the river gets rip rap. Some jurisdictions do not accept rip rap alone, since a moving ice jam can lift it.</span>
+          </label>
+          <select name="secondary_scour_protection" id="secondary_scour_protection">
+            {% for value, text in secondary_options.items() %}
+            <option value="{{ value }}"{% if form and form.secondary_scour_protection == value %} selected{% endif %}>{{ text }}</option>
+            {% endfor %}
+          </select>
+        </div>
       </div>
     </div>
 

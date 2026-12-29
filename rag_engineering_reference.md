@@ -224,7 +224,11 @@ Only active when `obstacle_type(river)` and the wall's base sits **at or below**
 the site bottom (riverbed) elevation. Two rules apply first, then the mitigation
 choice:
 
-1. **Not a river, or wall base is above the riverbed** → no scour protection needed.
+1. **Not a river** → no scour protection needed. **Wall base above the riverbed** →
+   none for the wall itself, but if the embankment below it slopes down to the river
+   (the lowest element, rock face aside, is an embankment), one `rip_rap` element is
+   added at the toe of that slope, as for a pure spill-through abutment: every
+   abutment at a river has rip rap, unless it stands on rock.
 2. **Riverbed founds directly on rock** (`soil_class_at_elev(bottom, rock)`) →
    also no scour protection needed for *any* wall type — rock is inherently
    scour-resistant, nothing erodible to protect. This is also what makes
@@ -253,6 +257,43 @@ choice:
 
 `rip_rap` element extent = `rip_rap_extent` (default 5.0 m) from the wall face,
 regardless of mitigation method.
+
+### Secondary scour protection
+
+Some jurisdictions do not accept rip rap alone, as a moving ice jam can lift it.
+`secondary_check(PropElem, Check)` says what a finished abutment has besides its
+rip rap, and whether that counts. The first that holds:
+
+| `Check` | When |
+|---|---|
+| `not_needed(no_river)` | `obstacle_type` is not `river` |
+| `not_needed(bed_of_rock)` | the riverbed is rock and no embankment slopes down to it |
+| `not_needed(base_in_rock)` | the wall at the river has its base in rock |
+| `protected_by(Method)` | a method listed as `approved` |
+| `open_question(Method)` | only a method listed as `open` |
+| `none` | rip rap alone, or with something that is not listed |
+
+The wall at the river is the lowest element, rock face aside, where that is a
+`retainment`. The methods are `sheet_piling` (a sheet pile wall at the river, or a
+`sheet_piling` element), that wall's own type, and `base_below_scour` (a gravity
+wall's base at least `scour_depth` below the riverbed). What counts is data,
+`secondary_scour_method(Method, Status)` in `site_facts.pl`:
+
+| Method | Status |
+|---|---|
+| `sheet_piling` | `approved` |
+| `block_wall` (precast concrete blocks; not a wall type here yet) | `approved` |
+| `gabion_block` | `open`: ice jams may damage a gabion wall too |
+| `base_below_scour` | not listed, so it does not count |
+
+Whether one is asked for is set per site, `secondary_scour_protection/1`:
+
+- `not_decided` (default) and `not_required` change no configuration and no price.
+  With `not_decided`, each printed solution says what it has.
+- `required`: an embankment that slopes down to the river gets a `sheet_piling`
+  element at its toe (X = 0, `sheet_pile_depth` below the riverbed), if sheet piles
+  can be driven there. An abutment whose check is still `none` is left out. The
+  solutions that rest on an open question are reported after all others.
 
 ---
 

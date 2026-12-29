@@ -211,3 +211,24 @@ scour_depth(1.5).               % scour depth below riverbed (m)
 sheet_pile_depth(4.0).          % sheet pile penetration below riverbed (m)
 rip_rap_extent(5.0).            % rip rap extent from wall face (m)
 allow_spill_through_at_river.   % permit spill-through at river crossings
+
+% Secondary scour protection (owner, 2026-12-29)
+%
+% Every abutment at a river has rip rap. Some jurisdictions do not accept rip rap
+% alone, as a moving ice jam can lift it. Whether a second protection is asked for
+% depends on the jurisdiction and the river, so it is set here for each site:
+%   required      a slope that reaches the river gets sheet piling at its toe, and
+%                 an abutment that has no second protection is left out
+%   not_required
+%   not_decided   nothing is changed or left out, but each solution says what it
+%                 has besides its rip rap
+secondary_scour_protection(not_decided).
+
+% secondary_scour_method(Method, Status)
+% What counts as a second protection. Method is sheet_piling (a sheet pile wall, or
+% sheet piling at the toe of a wall or a slope), the type of the wall that stands at
+% the river, or base_below_scour (a wall's base taken below the scour depth: not
+% listed, so it does not count).
+secondary_scour_method(sheet_piling, approved).
+secondary_scour_method(block_wall,   approved).  % precast concrete blocks: not a wall type here yet
+secondary_scour_method(gabion_block, open).      % open question: ice jams may damage a gabion wall too

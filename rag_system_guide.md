@@ -102,6 +102,8 @@ solve_one(Sol), for one branch of the search:
           - embankment: 2H:1V slope geometry (no choice)
           - retaining wall: wall type, footing-vs-pile, scour mitigation  -- CHOICE POINTS
           - stub abutment: footing-vs-pile (or pile-only if pure spill-through at a river) -- CHOICE POINTS
+        then, only if the site requires a secondary scour protection: sheet piling at the
+        toe of a slope that reaches the river; an abutment without one is dropped (no choice)
     8.  compute final bridge length from the designed geometry
     9.  pick girder type + span lengths covering the bridge length  -- CHOICE: up to 3, one per girder type
     10. size interior piers (deterministic, given NPiers from step 9)
@@ -254,7 +256,9 @@ B      = 2 × Height
      scour protection at a river crossing) — no footing/pile design at all.
    - **Else (gravity wall)**: apply frost-depth adjustment (with rock-refusal
      capping), then scour mitigation if applicable (choice point #5, at a river
-     crossing with base at/below riverbed and not on rock), then run
+     crossing with base at/below riverbed and not on rock); a wall above the
+     riverbed on an embankment that slopes down to the river gets one `rip_rap`
+     element at the toe of that slope instead (no choice point); then run
      footing-vs-pile design (choice point #4) using `BearingLoad`, `Above`,
      `Below`, and this wall type's allowable settlement.
 4. Whichever candidate(s) succeed, each becomes a separate `Processed` element
@@ -274,6 +278,13 @@ B      = 2 × Height
   `BearingLoad = bearing_x_load`, no scour element.
 - Either way, once `B` (or the pile cap width) is known:
   `BotX = BearingX + B/2`, `TopX = BearingX − B/2`.
+
+**Secondary scour protection** (`add_secondary_protection/2`, on the finished
+abutment): nothing to do unless `secondary_scour_protection(required)`. Then, if the
+lowest element, rock face aside, is an embankment that starts at the riverbed, there
+is no `sheet_piling` element yet and sheet piles can be driven there, add
+`elem(sheet_piling, 0, BottomElev − sheet_pile_depth, 0, BottomElev, 0, none)`. If
+`secondary_check/2` (reference doc) is still `none`, this branch yields no solution.
 
 ### 8. Bridge Length
 ```
@@ -316,9 +327,13 @@ abutment_style(PropElem) =
 
 scour_label(PropElem) =
     'scour: sheet piling + rip rap'     if a sheet_piling element is present
+    'scour: rip rap on embankment'      if a rip_rap element is present and the lowest element, rock face aside, is an embankment
     'scour: extended wall + rip rap'    if a rip_rap element AND a retainment element are present
-    'scour: rip rap on embankment'      if a rip_rap element is present, no retainment element
     ''                                   otherwise
+
+secondary_label(PropElem) =              ('' if none is required, or no river is crossed)
+    'secondary scour protection (required | not decided whether one is required): '
+    + secondary_check(PropElem) in words (see the reference doc's Scour Protection section)
 
 pile_foundation_used(PropElem) = PropElem contains a `piles` element
 ```
@@ -371,7 +386,8 @@ Edit **`site_facts.pl`**:
    these are separate facts, not synced automatically (see reference doc note).
 8. Adjust `pile_pmax/1`, `pile_hlat/1` for the chosen pile product.
 9. Set `obstacle_type/1` (`river`/other) and, if `river`, check `scour_depth/1`,
-   `sheet_pile_depth/1`, `rip_rap_extent/1`.
+   `sheet_pile_depth/1`, `rip_rap_extent/1`, and set `secondary_scour_protection/1`
+   (`required`/`not_required`/`not_decided`) for the jurisdiction and the river.
 10. If the retained-soil unit weight needs to change from 18 kN/m³, **edit
     `soil_gamma/1` in `abut_tree_gravity.pl`**, not `site_facts.pl` — the copy in
     `site_facts.pl` is never actually used (module-shadowing; see reference doc).
@@ -397,7 +413,7 @@ catalogue or unit prices.
 | `CFEM_4th_prolog_qu.pl` (module) | Ultimate bearing capacity (CFEM 4th s.10.2, Vesic factors) |
 | `abut_pile_fallback.pl` | Pile foundation search; wraps footing-vs-pile choice |
 | `abut_print.pl` | Output/reporting predicates only — no design logic |
-| `prolog_bridge_config.pl` | Top-level solver: `solve_all/1`, span config, pier config, `abutment_style/3`, `scour_label/2` |
+| `prolog_bridge_config.pl` | Top-level solver: `solve_all/1`, span config, pier config, `abutment_style/3`, `scour_label/2`, `secondary_label/2` |
 
 **Consult chain** (load order): `prolog_bridge_config.pl` → `abut_soil_config_8.pl`
 (→ `site_facts.pl`, `Abut_config_facts.pl`, `abut_pile_fallback.pl` → the three

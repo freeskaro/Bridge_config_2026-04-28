@@ -88,6 +88,7 @@ print_solution(Sol) :-
     Sol = solution(N, PropElem, BridgeLength, GirderType, SpanLengths, Piers),
     abutment_style(PropElem, AbutStyle, WallType),
     scour_label(PropElem, ScourLabel),
+    secondary_label(PropElem, SecondaryLabel),
     price_solution(Sol, PricedItems, TotalCostRaw),
     TotalCost is round(TotalCostRaw),
     Piers = piers(NP, _, PH, _, _),
@@ -96,6 +97,9 @@ print_solution(Sol) :-
     format("  Abutment style: ~w (~w)~n", [AbutStyle, WallType]),
     ( ScourLabel \== '' ->
         format("  ~w~n", [ScourLabel])
+    ; true ),
+    ( SecondaryLabel \== '' ->
+        format("  ~w~n", [SecondaryLabel])
     ; true ),
     format("  Spans (m): ~w~n", [SpanLengths]),
     ( NP =:= 0 ->

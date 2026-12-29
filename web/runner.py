@@ -50,6 +50,13 @@ SOIL_OPTIONS = {
     'rock': ['sound'],
 }
 
+# secondary_scour_protection/1 in site_facts.pl, in the form's words
+SECONDARY_OPTIONS = {
+    'not_decided': 'not decided (each configuration says what it has)',
+    'required': 'required (configurations without one are left out)',
+    'not_required': 'not required',
+}
+
 MAX_LAYERS = 8
 ELEV_LO, ELEV_HI = -500.0, 9000.0
 SUBPROCESS_TIMEOUT = 40  # hard backstop (SIGKILL); the Prolog script's own internal
@@ -80,6 +87,10 @@ def parse_and_validate(form):
     hyd_opening = _to_float(form.get('hydraulic_opening'), 'Hydraulic opening', 0.1, 2000)
     roadway_width = _to_float(form.get('roadway_width'), 'Bridge width', 0.1, 100)
     frost_depth = _to_float(form.get('frost_depth'), 'Frost protection depth', 0, 10)
+
+    secondary = form.get('secondary_scour_protection', 'not_decided')
+    if secondary not in SECONDARY_OPTIONS:
+        raise ValidationError('Secondary scour protection: unsupported choice.')
 
     if not (bottom_elev < approach_elev):
         raise ValidationError(
@@ -130,6 +141,7 @@ def parse_and_validate(form):
         'hydraulic_opening': hyd_opening,
         'roadway_width': roadway_width,
         'frost_depth': frost_depth,
+        'secondary_scour_protection': secondary,
         'layers': layers,
     }
 
@@ -141,6 +153,7 @@ def _fmt(x):
 _OVERRIDDEN_PREDICATES = [
     'soil_log1', 'bottom', 'hydraulic_opening', 'design_high_water_level',
     'approach_elevation', 'roadway_width', 'frost_depth',
+    'secondary_scour_protection',
 ]
 # Matches a full fact clause line for the predicate, including any trailing
 # same-line comment (site_facts.pl documents several of these facts with a
@@ -172,6 +185,7 @@ def build_site_facts(base_site_facts_text, data):
     lines.append(f"approach_elevation({_fmt(data['approach_elevation'])}).")
     lines.append(f"roadway_width({_fmt(data['roadway_width'])}).")
     lines.append(f"frost_depth({_fmt(data['frost_depth'])}).")
+    lines.append(f"secondary_scour_protection({data['secondary_scour_protection']}).")
     lines.append('% --- end generated facts ---\n')
 
     return '\n'.join(lines) + '\n' + text
